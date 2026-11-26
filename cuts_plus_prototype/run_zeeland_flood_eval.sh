@@ -45,7 +45,7 @@
 # run's lookback stays reproducible even if that default changes later - 6 timesteps is ~90 minutes of
 # real lookback on this dataset's auto-detected 15-minute resampled grid (see
 # cuts_plus_prototype/scratch/zeeland_flood_eval_dataset/*.parquet).
-# sweep_input_step.sh varies this same value (1/3/5/10) to measure its effect on flood detection.
+# sweep_input_step.sh varies this same value (1/2/4/6/8/10) to measure its effect on flood detection.
 #
 # Usage:
 #   cuts_plus_prototype/run_zeeland_flood_eval.sh [total_epoch] [predict_chunk_size] [flood_min_alert]
