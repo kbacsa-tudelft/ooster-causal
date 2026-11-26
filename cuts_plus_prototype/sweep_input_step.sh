@@ -5,8 +5,9 @@
 # CUTSPlusRCAConfig.input_step defaulting to a single timestep (no usable recurrence - self.h0 resets
 # every window regardless of input_step) until this change bumped the shared default to 6.
 #
-# Values below are counted in timesteps, not minutes - on this dataset's default 10-minute resampled
-# grid (see combined_prepared/*.parquet), 1/3/5/10 steps are 10/30/50/100 minutes of real lookback.
+# Values below are counted in timesteps, not minutes - on this dataset's auto-detected 15-minute
+# resampled grid (see cuts_plus_prototype/scratch/zeeland_flood_eval_dataset/*.parquet), 1/3/5/10 steps
+# are 15/45/75/150 minutes of real lookback.
 #
 # flood_events_output/municipality_high/events.csv must already exist - see run_zeeland_flood_eval.sh's
 # own header comment for how to build it.

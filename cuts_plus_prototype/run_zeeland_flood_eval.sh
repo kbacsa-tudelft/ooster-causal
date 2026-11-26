@@ -42,8 +42,9 @@
 # --held-out-eval-every 2 matches convergence_sweep_zeeland/sparsity_fine_08's own training command.
 #
 # --input-step 6 is pinned explicitly (rather than left to CUTSPlusRCAConfig's own default) so this
-# run's lookback stays reproducible even if that default changes later - 6 timesteps is ~1 hour of
-# real lookback on this dataset's default 10-minute resampled grid (see combined_prepared/*.parquet).
+# run's lookback stays reproducible even if that default changes later - 6 timesteps is ~90 minutes of
+# real lookback on this dataset's auto-detected 15-minute resampled grid (see
+# cuts_plus_prototype/scratch/zeeland_flood_eval_dataset/*.parquet).
 # sweep_input_step.sh varies this same value (1/3/5/10) to measure its effect on flood detection.
 #
 # Usage:
@@ -71,7 +72,9 @@ VAL_RATIO=0.1
 TEST_RATIO=0.1
 HELD_OUT_EVAL_EVERY=2
 
-RUN_DIR=zeeland_flood_eval
+# Encodes INPUT_STEP so the run's own lookback setting is never ambiguous from the directory name
+# alone, rather than relying on a manual rename after the fact to keep multiple input_step runs apart.
+RUN_DIR="zeeland_flood_eval_input_step${INPUT_STEP}"
 
 if [ ! -f "$FLOOD_EVENTS_CSV" ]; then
   echo "$FLOOD_EVENTS_CSV not found - build it first with:" >&2
