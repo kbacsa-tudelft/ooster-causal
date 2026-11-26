@@ -41,6 +41,11 @@
 #
 # --held-out-eval-every 2 matches convergence_sweep_zeeland/sparsity_fine_08's own training command.
 #
+# --input-step 6 is pinned explicitly (rather than left to CUTSPlusRCAConfig's own default) so this
+# run's lookback stays reproducible even if that default changes later - 6 timesteps is ~1 hour of
+# real lookback on this dataset's default 10-minute resampled grid (see combined_prepared/*.parquet).
+# sweep_input_step.sh varies this same value (1/3/5/10) to measure its effect on flood detection.
+#
 # Usage:
 #   cuts_plus_prototype/run_zeeland_flood_eval.sh [total_epoch] [predict_chunk_size] [flood_min_alert]
 #
@@ -61,6 +66,7 @@ FILL_POLICY=rate_0.1_after_10
 LAMBDA_S_START=0.08
 LAMBDA_S_END=0.08
 END_TAU=1.0
+INPUT_STEP=6
 VAL_RATIO=0.1
 TEST_RATIO=0.1
 HELD_OUT_EVAL_EVERY=2
@@ -85,6 +91,7 @@ python3 cuts_plus_prototype/cuts_plus_rca.py \
   --lambda-s-start "$LAMBDA_S_START" \
   --lambda-s-end "$LAMBDA_S_END" \
   --end-tau "$END_TAU" \
+  --input-step "$INPUT_STEP" \
   --fill-policy "$FILL_POLICY" \
   --flood-events-csv "$FLOOD_EVENTS_CSV" \
   --flood-min-alert "$FLOOD_MIN_ALERT" \

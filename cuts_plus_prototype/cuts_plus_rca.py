@@ -52,7 +52,16 @@ class CUTSPlusRCAConfig:
     gru_layers: int = 1
     shared_weights_decoder: bool = False
     concat_h: bool = True
-    input_step: int = 1
+    # How many past timesteps the GRU predictor actually recurs over before predicting the next value
+    # (self.h0 resets fresh at the start of every window, so this - not wall-clock session length - is
+    # the only history the model can ever use). 1 (upstream CUTS+'s own only published example config
+    # also uses 1) means the model only ever sees the immediately preceding timestep. 6 is ~1 hour of
+    # lookback on this project's default prepare_data.py output (auto-detected 10-minute grid - see
+    # combined_prepared/*.parquet) - enough to let the GRU's recurrence actually do something, at 6x
+    # the O(n_nodes^2) message-passing cost per window. A dataset resampled onto a different grid (e.g.
+    # the *_5min eval variants, where 6 steps is only 30 minutes) should pass --input-step explicitly to
+    # get the same real-world lookback.
+    input_step: int = 6
     batch_size: int = 256
 
     # Optimization
