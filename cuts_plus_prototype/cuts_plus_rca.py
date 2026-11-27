@@ -17,7 +17,7 @@ import argparse
 import json
 import os
 import sys
-from dataclasses import dataclass, fields
+from dataclasses import asdict, dataclass, fields
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -101,6 +101,15 @@ class CUTSPlusRCAConfig:
     val_ratio: float = 0.15
     test_ratio: float = 0.15
     seed: int = 42
+    # set_seed(seed) sets cudnn.deterministic=True/benchmark=False, but both run_pipeline and
+    # run_real_data_pipeline then unconditionally set cudnn.benchmark=True for speed ("fixed batch
+    # shapes throughout training") right after - silently undoing that. cuDNN's autotuned kernel choice
+    # under benchmark=True isn't guaranteed to repeat run-to-run even with the same seed/code/hardware,
+    # and over many epochs of CUTS+'s nonconvex Gumbel-softmax graph search that was found to be enough
+    # to produce a ~10x swing in root-cause AC@k between two otherwise-identical runs, with the one-step
+    # prediction MSE barely moving - see the two call sites below. True skips that override, trading
+    # cuDNN's autotuning speed for actually getting set_seed()'s determinism.
+    deterministic: bool = False
 
     # Synthetic data generation
     synthetic_num_vars: int = 174
@@ -587,8 +596,10 @@ def run_pipeline(config: CUTSPlusRCAConfig, log_dir_name: str = 'cuts_plus_rca')
     directly without going through argparse."""
     set_seed(config.seed)
     device = config.device or ('cuda' if torch.cuda.is_available() else 'cpu')
-    if device == 'cuda':
-        torch.backends.cudnn.benchmark = True  # fixed batch shapes throughout training
+    if device == 'cuda' and not config.deterministic:
+        torch.backends.cudnn.benchmark = True  # fixed batch shapes throughout training - trades
+        # set_seed()'s determinism for cuDNN's autotuned speed; config.deterministic=True keeps
+        # set_seed()'s own cudnn.deterministic=True/benchmark=False instead (see the field's docstring)
 
     x, causal_struct_value, labels, clean_len = make_synthetic_series(config)
     val_len = int(config.val_ratio * len(x))
@@ -607,6 +618,7 @@ def run_pipeline(config: CUTSPlusRCAConfig, log_dir_name: str = 'cuts_plus_rca')
     opt = build_opt(config, n_nodes)
     log = MyLogger(log_dir=os.path.join(os.getcwd(), config.log_dir, log_dir_name),
                     stdout=False, stderr=False, tensorboard=True)
+    log.log_opt(opt)  # opt.yaml + TensorBoard hparams - the run's own input_step/lambda_s/tau/n_groups
 
     print(f'Training CUTS+ on {train_len} timesteps ({n_nodes} variables) using device={device}')
     channel_names = [f'var_{i}' for i in range(n_nodes)]
@@ -665,6 +677,10 @@ def run_pipeline(config: CUTSPlusRCAConfig, log_dir_name: str = 'cuts_plus_rca')
     np.save(os.path.join(save_dir, 'cuts_plus_graph.npy'), graph)
     np.save(os.path.join(save_dir, 'cuts_plus_residual_median.npy'), median)
     np.save(os.path.join(save_dir, 'cuts_plus_residual_std.npy'), std)
+    # Full config (not just opt - e.g. synthetic_num_vars/seed/deterministic aren't in opt), so a run's
+    # actual settings are always on disk rather than needing to be re-derived after the fact.
+    with open(os.path.join(save_dir, 'config.json'), 'w') as fh:
+        json.dump(asdict(config), fh, indent=2)
 
     log.close()
     return multicad, graph, causal_metrics, rc_metrics
@@ -680,8 +696,10 @@ def run_real_data_pipeline(config: CUTSPlusRCAConfig, log_dir_name: str = 'cuts_
     sessions - saving flagged anomalies and the learned causal graph to save_dir."""
     set_seed(config.seed)
     device = config.device or ('cuda' if torch.cuda.is_available() else 'cpu')
-    if device == 'cuda':
-        torch.backends.cudnn.benchmark = True  # fixed batch shapes throughout training
+    if device == 'cuda' and not config.deterministic:
+        torch.backends.cudnn.benchmark = True  # fixed batch shapes throughout training - trades
+        # set_seed()'s determinism for cuDNN's autotuned speed; config.deterministic=True keeps
+        # set_seed()'s own cudnn.deterministic=True/benchmark=False instead (see the field's docstring)
 
     series_dict, means, stds = load_real_sessions(config.data_dir)
     session_ids = sorted(series_dict.keys())
@@ -823,6 +841,7 @@ def run_real_data_pipeline(config: CUTSPlusRCAConfig, log_dir_name: str = 'cuts_
     opt = build_opt(config, n_nodes)
     log = MyLogger(log_dir=os.path.join(os.getcwd(), config.log_dir, log_dir_name),
                     stdout=False, stderr=False, tensorboard=True)
+    log.log_opt(opt)  # opt.yaml + TensorBoard hparams - the run's own input_step/lambda_s/tau/n_groups
     log.log_metrics({'data/n_channels_dropped': int(sparse.sum()),
                       'data/n_channels_used': n_nodes,
                       'data/train_missing_fraction': float(n_missing / train_data.size)}, 0)
@@ -957,6 +976,10 @@ def run_real_data_pipeline(config: CUTSPlusRCAConfig, log_dir_name: str = 'cuts_
     # so the graph's row/column order can't always be recovered from the dataset alone.
     with open(os.path.join(save_dir, 'channel_names.json'), 'w') as fh:
         json.dump(channel_names, fh, indent=2)
+    # Full config (not just opt - e.g. data_dir/flood_events_csv/val_ratio/deterministic aren't in opt),
+    # so a run's actual settings are always on disk rather than needing to be re-derived after the fact.
+    with open(os.path.join(save_dir, 'config.json'), 'w') as fh:
+        json.dump(asdict(config), fh, indent=2)
 
     log.close()
     return multicad, graph
